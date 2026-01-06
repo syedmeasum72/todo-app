@@ -1,7 +1,7 @@
 // App.js
 import React, { useState, useEffect } from "react";
-import { View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet } from "react-native";
-import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot } from "firebase/firestore";
+import {View,Text, TextInput, TouchableOpacity, FlatList, StyleSheet} from "react-native";
+import {collection,addDoc,updateDoc,deleteDoc,doc,onSnapshot} from "firebase/firestore";
 import { db } from "./firebase";
 
 export default function App() {
@@ -14,13 +14,16 @@ export default function App() {
 
   useEffect(() => {
     const unsubscribe = onSnapshot(tasksRef, snapshot => {
-      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      setTasks(list);
+      const data = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      }));
+      setTasks(data);
     });
     return () => unsubscribe();
   }, []);
 
-  const resetForm = () => {
+  const reset = () => {
     setTask("");
     setPriority("Medium");
     setEditingId(null);
@@ -30,76 +33,93 @@ export default function App() {
     if (!task.trim()) return;
 
     if (editingId) {
-      await updateDoc(doc(db, "tasks", editingId), { title: task, priority });
-      resetForm();
+      await updateDoc(doc(db, "tasks", editingId), {
+        title: task,
+        priority
+      });
     } else {
-      await addDoc(tasksRef, { title: task, priority });
-      resetForm();
+      await addDoc(tasksRef, {
+        title: task,
+        priority
+      });
     }
+    reset();
   };
 
-  const editTask = (t) => {
-    setTask(t.title);
-    setPriority(t.priority);
-    setEditingId(t.id);
+  const editTask = (item) => {
+    setTask(item.title);
+    setPriority(item.priority);
+    setEditingId(item.id);
   };
 
   const deleteTask = async (id) => {
     await deleteDoc(doc(db, "tasks", id));
   };
 
-  const getPriorityColor = (level) => {
-    switch (level) {
-      case "High": return "#ff6b6b";
-      case "Medium": return "#ffd93d";
-      case "Low": return "#6bcB77";
-      default: return "#ccc";
-    }
+  const priorityColor = (level) => {
+    if (level === "High") return "#ff6b6b";
+    if (level === "Medium") return "#ffd93d";
+    return "#6bcf97";
   };
+
+  const PriorityBadge = ({ level }) => (
+    <View style={[styles.badge, { backgroundColor: priorityColor(level) }]}>
+      <Text style={styles.badgeText}>{level}</Text>
+    </View>
+  );
 
   return (
     <View style={styles.container}>
-      <Text style={styles.heading}>🔥 My To-Do List</Text>
+      <Text style={styles.header}>Todo List</Text>
 
-      <TextInput
-        style={styles.input}
-        placeholder="Enter a task..."
-        value={task}
-        onChangeText={setTask}
-      />
+      <View style={styles.inputCard}>
+        <TextInput
+          style={styles.input}
+          placeholder="Enter Your Task"
+          value={task}
+          onChangeText={setTask}
+        />
 
-      <View style={styles.row}>
-        {["High", "Medium", "Low"].map(level => (
-          <TouchableOpacity
-            key={level}
-            style={[
-              styles.priorityBtn,
-              { backgroundColor: getPriorityColor(level) },
-              priority === level && styles.activePriority
-            ]}
-            onPress={() => setPriority(level)}
-          >
-            <Text style={styles.priorityText}>{level}</Text>
-          </TouchableOpacity>
-        ))}
+        <View style={styles.priorityRow}>
+          {["Low", "Medium", "High"].map(level => (
+            <TouchableOpacity
+              key={level}
+              style={[
+                styles.priorityOption,
+                { backgroundColor: priorityColor(level) },
+                priority === level && styles.prioritySelected
+              ]}
+              onPress={() => setPriority(level)}
+            >
+              <Text style={styles.priorityText}>{level}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <TouchableOpacity style={styles.addBtn} onPress={saveTask}>
+          <Text style={styles.addBtnText}>
+            {editingId ? "Update Task" : "Add Task"}
+          </Text>
+        </TouchableOpacity>
       </View>
-
-      <TouchableOpacity style={styles.saveBtn} onPress={saveTask}>
-        <Text style={styles.saveText}>{editingId ? "Update Task" : "Add Task"}</Text>
-      </TouchableOpacity>
 
       <FlatList
         data={tasks}
         keyExtractor={(item) => item.id}
+        showsVerticalScrollIndicator={false}
         renderItem={({ item }) => (
-          <View style={[styles.taskCard, { borderLeftColor: getPriorityColor(item.priority) }]}>
-            <Text style={styles.taskTitle}>{item.title}</Text>
-            <View style={styles.actionRow}>
-              <TouchableOpacity style={styles.editBtn} onPress={() => editTask(item)}>
-                <Text>Edit</Text>
+          <View style={styles.taskCard}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.taskTitle}>{item.title}</Text>
+              <PriorityBadge level={item.priority} />
+            </View>
+
+            <View style={styles.actions}>
+              <TouchableOpacity onPress={() => editTask(item)}>
+                <Text style={styles.edit}>Edit</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.deleteBtn} onPress={() => deleteTask(item.id)}>
-                <Text>Delete</Text>
+              <TouchableOpacity onPress={() => deleteTask(item.id)}>
+                <Text style={styles.delete}>Delete</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -110,18 +130,115 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, paddingTop: 50, backgroundColor: "#f0f4f7" },
-  heading: { fontSize: 28, fontWeight: "700", marginBottom: 20, textAlign: "center", color: "#2c3e50" },
-  input: { borderWidth: 1, borderColor: "#ccc", padding: 12, borderRadius: 10, marginBottom: 12, backgroundColor: "#fff" },
-  row: { flexDirection: "row", justifyContent: "space-around", marginBottom: 12 },
-  priorityBtn: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 20, opacity: 0.7 },
-  activePriority: { borderWidth: 2, borderColor: "#000", opacity: 1 },
-  priorityText: { fontWeight: "700", color: "#fff" },
-  saveBtn: { padding: 14, backgroundColor: "#4dabff", borderRadius: 10, alignItems: "center", marginBottom: 20 },
-  saveText: { fontWeight: "700", color: "#fff", fontSize: 16 },
-  taskCard: { flexDirection: "row", justifyContent: "space-between", padding: 14, borderRadius: 10, backgroundColor: "#fff", marginBottom: 10, borderLeftWidth: 6 },
-  taskTitle: { fontSize: 16, fontWeight: "600", color: "#2c3e50", flex: 1 },
-  actionRow: { flexDirection: "row", gap: 10 },
-  editBtn: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 6, backgroundColor: "#ffe9a8" },
-  deleteBtn: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 6, backgroundColor: "#ffc7c7" }
+  container: {
+    flex: 1,
+    backgroundColor: "#f6f7fb",
+    padding: 20,
+    paddingTop: 50
+  },
+  header: {
+    fontSize: 30,
+    fontWeight: "800",
+    textAlign: "center",
+    marginBottom: 20
+  },
+
+  inputCard: {
+    backgroundColor: "#ffffff",
+    padding: 16,
+    borderRadius: 14,
+    marginBottom: 20,
+    elevation: 3
+  },
+
+  input: {
+    borderWidth: 1,
+    borderColor: "#ddd",
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 12
+  },
+
+  priorityRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 12
+  },
+
+  priorityOption: {
+    flex: 1,
+    marginHorizontal: 4,
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: "center",
+    opacity: 0.8
+  },
+
+  prioritySelected: {
+    borderWidth: 2,
+    borderColor: "#000",
+    opacity: 1
+  },
+
+  priorityText: {
+    fontWeight: "800",
+    color: "#000"
+  },
+
+  addBtn: {
+    backgroundColor: "#4dabff",
+    paddingVertical: 14,
+    borderRadius: 10,
+    alignItems: "center"
+  },
+
+  addBtnText: {
+    color: "#fff",
+    fontWeight: "700",
+    fontSize: 16
+  },
+
+  taskCard: {
+    backgroundColor: "#ffffff",
+    padding: 14,
+    borderRadius: 14,
+    marginBottom: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    elevation: 2
+  },
+
+  taskTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+    marginBottom: 6
+  },
+
+  badge: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20
+  },
+
+  badgeText: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#000"
+  },
+
+  actions: {
+    alignItems: "flex-end"
+  },
+
+  edit: {
+    fontWeight: "700",
+    color: "#4dabff",
+    marginBottom: 6
+  },
+
+  delete: {
+    fontWeight: "700",
+    color: "#ff6b6b"
+  }
 });
